@@ -20,3 +20,18 @@
 | 23–25 s | Outro | Magpie. Save anything you see. |
 
 The app is the real code running in the frame. The AI answer is scripted from the caption shown, and the wait is shortened. The other saves are examples made for the video.
+
+## Voiceover script
+
+Voice: Kokoro `af_heart`, in `brag-voiceover.mp4`. It adds to the on-screen text instead of reading it out.
+
+- 0.25 s: Magpies are famous for hoarding shiny things.
+- 3.2 s: Turns out, that's a myth.
+- 5.2 s: You, on the other hand, save everything.
+- 7.7 s: Meet Magpie. It puts it all away.
+- 10.3 s: Paste in a caption, and hit save.
+- 13.1 s: It finds what matters.
+- 14.7 s: Friends coming over? Double the recipe.
+- 17.2 s: Cafés, hotels and sights go on your map.
+- 20.1 s: Outfits, music, books, products. All sorted.
+- 23.2 s: Magpie. Save anything you see.
