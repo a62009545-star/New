@@ -1,2 +1,5 @@
 node_modules/
 .env
+brag-output/work/frames/
+brag-output/work/*.wav
+brag-output/work/*.png
