@@ -1,0 +1,13 @@
+{
+  "name": "magpie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Save anything you see. AI files it into lists and pins places on a map.",
+  "type": "module",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": { "@anthropic-ai/sdk": "1.25.0" }
+}

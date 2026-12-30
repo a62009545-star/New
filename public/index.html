@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Magpie</title>
+<meta name="claude:search" content="Magpie is a bookmarking app that files saved posts by itself. Paste a caption, link or screenshot and AI turns it into a recipe card with adjustable servings, a pinned place on a map, or an entry in lists such as hotels, outfits and music. Cobalt blue header with a drawn magpie, illustrated covers, search, and a map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Paste a link, caption or screenshot. Magpie reads it, files it in the right list and pins places on your map.">
+<meta name="theme-color" content="#2b3fe0">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="lists">
+<header class="top">
+  <nav class="bar" aria-label="Main">
+    <a class="brand" href="#lists">Magpie</a>
+    <div class="tabs">
+      <a href="#lists" data-tab="lists"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>Lists</a>
+      <a href="#map" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Map</a>
+    </div>
+  </nav>
+  <div class="hero">
+    <div class="words">
+      <h1>Save anything you see</h1>
+      <p>Paste a link, caption or screenshot. Magpie reads it, files it in the right list and pins places on your map.</p>
+    </div>
+    <svg class="bird" viewBox="0 0 400 250" aria-hidden="true">
+      <path d="M4 236 150 122l44 34L22 250z" fill="#000"/><path d="M4 236 150 122l12 10L12 243z" fill="#6f8cff"/>
+      <path d="M136 146c18-62 62-92 106-92 12-22 32-34 56-32 27 2 44 22 45 46 2 74-46 146-126 146-46 0-78-22-81-68z" fill="#000"/>
+      <path d="M172 192c50 10 98-10 122-62 14 52-26 86-76 86-20 0-36-8-46-24z" fill="#fff"/>
+      <path d="M112 172c30-52 78-84 136-78-14 58-66 92-136 78z" fill="#4c68f5"/><path d="M176 114c24-16 48-22 72-20-6 24-18 42-36 56-8-16-20-28-36-36z" fill="#fff"/>
+      <circle cx="306" cy="58" r="7" fill="#fff"/><circle cx="308" cy="58" r="3.4" fill="#000"/>
+      <path d="m340 54 42 16-42 10z" fill="#000"/>
+      <g transform="rotate(8 372 84)"><path d="M350 72h42v64l-21-16-21 16z" fill="#ffc62e"/></g>
+      <path d="M208 212v34M236 210v36M208 246h22M236 246h22" stroke="#000" stroke-width="6" stroke-linecap="round" fill="none"/>
+    </svg>
+    <form id="save-form" class="save">
+      <label class="sr" for="save-input">Link, caption or note to save</label>
+      <textarea id="save-input" rows="2" placeholder="Paste a link or caption"></textarea>
+      <div id="shot-slot"></div>
+      <div class="row">
+        <label class="pick"><input id="shot-input" type="file" accept="image/*" class="sr"><span>Add screenshot</span></label>
+        <button class="go" type="submit">Save it</button>
+      </div>
+      <p id="save-error" class="error" role="alert" hidden></p>
+    </form>
+  </div>
+</header>
+<main>
+  <section id="lists-view" aria-label="Your saves">
+    <div id="notice"></div>
+    <div class="find">
+      <label class="sr" for="search">Search your saves</label>
+      <input id="search" type="search" placeholder="Search saves, ingredients, cities" autocomplete="off">
+    </div>
+    <div id="recent"></div>
+    <div id="groups"></div>
+    <footer id="foot"></footer>
+  </section>
+  <section id="map-view" aria-label="Your map">
+    <div id="chips" class="chips" role="group" aria-label="Show on map"></div>
+    <div id="canvas"></div>
+    <div id="place-strip" class="strip"></div>
+  </section>
+</main>
+<dialog id="detail" aria-label="Saved item"></dialog>
+<dialog id="scan" aria-label="Saving"></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
