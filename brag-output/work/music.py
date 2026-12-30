@@ -1,9 +1,11 @@
-"""Soundtrack for brag.mp4: 22 s at 120 bpm in D major, all synthesised here."""
+"""Soundtrack for brag.mp4: 25 s at 120 bpm in D major, all synthesised here."""
 import numpy as np, wave, os
-SR=48000; N=int(SR*22); BEAT=.5; rng=np.random.default_rng(7)
+SR=48000; N=int(SR*25); BEAT=.5; rng=np.random.default_rng(7)
 L=np.zeros(N+SR*3); R=L.copy(); SL=L.copy(); SR_=L.copy()
+GROOVE=False
 hz=lambda m:440*2**((m-69)/12)
 def put(x,t,g=1,pan=0,send=.2):
+    if GROOVE and t>=23-1e-6: return
     i=int(round(t*SR)); x=x[:len(L)-i]*g; a=np.cos((pan+1)*np.pi/4); b=np.sin((pan+1)*np.pi/4)
     L[i:i+len(x)]+=x*a; R[i:i+len(x)]+=x*b; SL[i:i+len(x)]+=x*a*send; SR_[i:i+len(x)]+=x*b*send
 T=lambda d:np.arange(int(SR*d))/SR
@@ -35,10 +37,11 @@ put(bass(33,.9),3,.22)
 # Pile-up: one note for each save that lands.
 for i,m in enumerate([62,64,66,69,71,74,76,78,81]): put(mallet(m,.4),(162+i*5)/30,.18+.012*i,-.5+i*.125,.25)
 for b in range(10,15): put(kick(),b*BEAT,.34); put(shake(),(b+.5)*BEAT,.05,.3)
-# Groove from the reveal to the end of the demo.
+# Groove from the reveal to the end of the demo (stops at the outro cut, 23 s).
+GROOVE=True
 CH=[(38,[62,66,69,73]),(43,[59,62,66,71]),(40,[59,64,67,71]),(45,[61,64,69,71])]
 RIFF=[(0,3),(.75,2),(1.5,1),(2,3),(2.75,0),(3.5,2)]
-for bar in range(6):
+for bar in range(8):
     s=15+bar*4; root,ch=CH[bar%4]; g=1 if bar else .9
     put(pad(ch,2.2),s*BEAT,.085*g,0,.4)
     for o in(0,1.5,2,3.5): put(bass(root+(12 if o==1.5 else 0)),(s+o)*BEAT,.25*g)
@@ -46,16 +49,18 @@ for bar in range(6):
     for o in range(4):
         put(kick(),(s+o)*BEAT,.42*g); put(shake(),(s+o+.5)*BEAT,.06,.35)
         if o%2: put(clap(),(s+o)*BEAT,.12*g,-.05,.3)
-# Outro, on the cut at beat 39.
-for i,m in enumerate([62,66,69,74,78]): put(mallet(m,2.2),19.5+i*.0625,.24,-.4+i*.2,.5)
-put(pad([50,57,62,66,69],2.4),19.5,.17,0,.5); put(bass(38,1.6),19.5,.32)
-for b in(41,41.25): put(chirp(93),b*BEAT,.045,.4,.6)
-put(mallet(86,1.2),21,.12,.2,.6)
+GROOVE=False
+# Outro, on the cut at beat 46.
+for i,m in enumerate([62,66,69,74,78]): put(mallet(m,2.2),23+i*.0625,.24,-.4+i*.2,.5)
+put(pad([50,57,62,66,69],2.0),23,.17,0,.5); put(bass(38,1.6),23,.32)
+for b in(47.5,47.75): put(chirp(93),b*BEAT,.045,.4,.6)
+put(mallet(86,1.2),24,.12,.2,.6)
 # Effects, in key and low in the mix.
-for f in(90,150,225,300,585): put(whoosh(),f/30-.10,.05,0,.3)
+for f in(90,150,225,300,690): put(whoosh(),f/30-.10,.05,0,.3)
 for f in(318,345,435,465,480): put(mallet(86 if f!=318 else 81,.14),f/30,.10,.15,.2)
 for i,m in enumerate([74,78,81,86]): put(mallet(m,.3),13+.07*i+.05,.09,-.3+.2*i,.4)
-for i,m in enumerate([69,74,78,81]): put(mallet(m,.35),(525+i*7.5)/30+.05,.12,-.3+.2*i,.4)
+for i,m in enumerate([69,74,78,81]): put(mallet(m,.35),(525+i*15)/30+.05,.12,-.3+.2*i,.4)
+for i,m in enumerate([74,76,78,81]): put(mallet(m,.35),(601+i*15)/30+.05,.13,-.3+.2*i,.4)
 
 n=int(SR*1.3); env=np.exp(-np.arange(n)/SR*4.6)
 def wet(x):

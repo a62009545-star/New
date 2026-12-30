@@ -21,7 +21,7 @@ iframe{border:0;width:390px;height:543px;transform:scale(1.9487);transform-origi
 <script type="module">
 import {art} from '/art.js';
 const $=i=>document.getElementById(i),clamp=x=>Math.max(0,Math.min(1,x)),out=x=>1-(1-clamp(x))**3,back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
-const CUT={a:[0,90],b:[90,150],c:[150,225],d:[225,300],e:[300,585],f:[585,661]};
+const CUT={a:[0,90],b:[90,150],c:[150,225],d:[225,300],e:[300,690],f:[690,751]};
 const src=new DOMParser().parseFromString(await(await fetch('/index.html')).text(),'text/html').querySelector('.bird').outerHTML;
 const bird=(id,css)=>{$(id).insertAdjacentHTML('beforeend',src);const b=$(id).lastElementChild;b.removeAttribute('class');b.classList.add('bird');b.style.cssText=css;const legs=b.querySelector('path[stroke]');legs.style.strokeWidth=6;return b};
 const B={a:bird('a','width:980px;left:20px;top:690px'),b:bird('b','width:980px;left:20px;top:690px'),d:bird('d','width:800px;left:120px;top:250px'),f:bird('f','width:800px;left:120px;top:250px')};
@@ -29,22 +29,21 @@ const split=h=>{h.innerHTML=h.textContent.split(' ').map(w=>`<span class="w">${w
 const W={};for(const k of'abcdf')W[k]=split($(k).querySelector('h1'));
 const T=[['recipes','recipe, make this!!','Miso'],['restaurants','that ramen place','Ram'],['other','IMG_4471.png','x1'],['hotels','hotel for maybe','Hot'],['outfits','outfit inspo','Outf'],['music','song from that reel','so'],['places','go here someday','goa'],['shopping','do I need this?','shop'],['reads','watch later','re']]
  .map(([list,label,t],i)=>{const d=document.createElement('div');d.className='tile';d.innerHTML=art({list,title:t})+`<b>${label}</b>`;d.style.left=[60,380,680][i%3]+'px';d.style.top=[985,955,1000,750,715,760,535,500,545][i]+'px';d.r=[-7,4,8,5,-5,-8,-4,6,3][i];$('c').append(d);return d});
-const H=[[300,390,'Paste a post.'],[390,435,'AI finds the useful bits.'],[435,510,'More guests? Tap plus.'],[510,600,'Places land on your map.']].map(([s,e,t])=>{const h=document.createElement('h1');h.textContent=t;h.style.cssText='top:50px;font-size:104px;text-align:center;left:60px;right:60px;height:210px;display:grid;place-items:center';h.innerHTML='<span></span>';h.firstChild.textContent=t;$('heads').append(h);return{s,e,h}});
+const H=[[300,390,'Paste a post.'],[390,435,'AI finds the useful bits.'],[435,510,'Scale any recipe up or down.'],[510,600,'Pins cafés, hotels and sights.'],[600,705,'Everything else gets its own list.']].map(([s,e,t])=>{const h=document.createElement('h1');h.textContent=t;h.style.cssText='top:50px;font-size:104px;text-align:center;left:60px;right:60px;height:210px;display:grid;place-items:center';h.innerHTML='<span></span>';h.firstChild.textContent=t;$('heads').append(h);return{s,e,h}});
 const fr=$('app');await new Promise(r=>{const c=()=>fr.contentDocument?.querySelector('.item')?r():setTimeout(c,50);c()});
 const w=fr.contentWindow,D=w.document,q=s=>D.querySelector(s);
 const tick=()=>new Promise(r=>setTimeout(r,60));
-const css=D.createElement('style');css.textContent='.leaflet-tile{opacity:1!important}*{scrollbar-width:none!important;caret-color:transparent!important}:focus{outline:0!important}.leaflet-control-zoom{display:none}#canvas{background:#aad3df!important}#toast{display:none!important}@media(max-width:860px){.top .words p,.top h1{display:none}.top .bird{margin-top:20px;width:215px}[data-view=map] .bar{display:none}[data-view=map] #map-view{height:calc(100dvh - 24px)!important}[data-view=map] #place-strip,[data-view=map] .tabs{display:none}}';D.head.append(css);
+const css=D.createElement('style');css.textContent='.leaflet-tile{opacity:1!important}*{scrollbar-width:none!important;caret-color:transparent!important}:focus{outline:0!important}.leaflet-control-zoom{display:none}#canvas{background:#aad3df!important}#toast{display:none!important}@media(max-width:860px){.top .words p,.top h1{display:none}.top .bird{margin-top:20px;width:215px}[data-view=map] .bar{display:none}[data-view=map] #map-view{height:calc(100dvh - 24px)!important}[data-view=map] .tabs,.filed .tabs,.filed .top{display:none}.filed .list{padding:14px 0 8px}.filed main{padding-bottom:600px}}';D.head.append(css);
 const CAP='Miso butter noodles, 15 min, serves 2. 200 g noodles, 2 tbsp miso, 3 tbsp butter, 1 clove garlic. Boil, melt, toss. That’s it.';
 let scroll=null;
-// One far-away sample is removed so the map frames Europe closely.
-{const far=[...D.querySelectorAll('.item')].find(x=>x.textContent.includes('Fushimi'));far.click();q('[data-do=delete]').click()}
 const EV=[
  [318,()=>{q('#save-input').value=CAP;q('#save-input').dispatchEvent(new w.Event('input',{bubbles:true}))}],
  [345,async()=>{q('.go').click();await tick();await tick()}],
  [390,async()=>{w.answer();await tick();await tick()}],
  [435,async()=>{q('[data-do=open-new]').click();await tick();scroll=[437,330]}],
  [465,()=>q('[data-serve="1"]').click()],[480,()=>q('[data-serve="1"]').click()],
- [510,async()=>{scroll=null;q('#detail').close();w.location.hash='map';for(let i=0;i<60;i++){await tick();const t=[...D.querySelectorAll('.leaflet-tile')];if(i>12&&t.length&&t.every(x=>x.classList.contains('leaflet-tile-loaded')))break}}]];
+ [510,async()=>{scroll=null;q('#detail').close();w.location.hash='map';for(let i=0;i<60;i++){await tick();const t=[...D.querySelectorAll('.leaflet-tile')];if(i>12&&t.length&&t.every(x=>x.classList.contains('leaflet-tile-loaded')))break}}],
+ [600,async()=>{w.location.hash='lists';D.body.classList.add('filed');await tick();await tick();const g=[...D.querySelectorAll('.list')].find(x=>x.textContent.includes('Outfits'));w.scrollTo(0,g.getBoundingClientRect().top+w.scrollY-4)}]];
 const TAP=[[345,()=>q('.go')],[435,()=>q('[data-do=open-new]')],[465,()=>q('[data-serve="1"]')],[480,()=>q('[data-serve="1"]')]];
 const done=new Set(),born=new Map();let tapPos={};
 window.seek=async f=>{
@@ -53,7 +52,7 @@ window.seek=async f=>{
  for(const[s,run]of EV)if(f>=s&&!done.has(s)){done.add(s);await run()}
  for(const an of D.getAnimations()){if(!born.has(an))born.set(an,f);an.pause();an.currentTime=(f-born.get(an))/30*1000}
  if(scroll&&q('#detail').open)q('#detail').scrollTop=scroll[1]*out((f-scroll[0])/14);
- for(const[k,[s,e]]of Object.entries(CUT)){const n=$(k),on=f>=s&&f<e+8&&f<661;n.style.display=on?'block':'none';if(!on)continue;n.style.transform=s?`translateY(${1350*(1-out((f-s)/8))}px)`:'';n.style.zIndex=s;
+ for(const[k,[s,e]]of Object.entries(CUT)){const n=$(k),on=f>=s&&f<e+8&&f<751;n.style.display=on?'block':'none';if(!on)continue;n.style.transform=s?`translateY(${1350*(1-out((f-s)/8))}px)`:'';n.style.zIndex=s;
   (W[k]||[]).forEach((x,i)=>{const p=back((f-s-1-i*1.5)/8);x.style.transform=`translateY(${(1-p)*50}px)`;x.style.opacity=clamp((f-s-1-i*1.5)/4)});
   const b=B[k];if(b){const beat=((f-s)%15)/15,hop=Math.sin(Math.PI*clamp(beat*2.2))*14;let y=-hop,r=0;
    if(k==='a'){y+=0;r=0}if(k==='b'){r=-9*out((f-s-8)/8);const c=b.querySelector('g'),g=clamp((f-s-15)/22);c.setAttribute('transform',`translate(0 ${g*g*330}) rotate(${8+g*120} 372 84)`)}
@@ -61,7 +60,9 @@ window.seek=async f=>{
  T.forEach((d,i)=>{const p=(f-157-i*5)/9;d.style.display=p>0?'block':'none';d.style.transform=`translateY(${-900*(1-out(p))}px) rotate(${d.r*out(p)}deg) scale(${1+.12*(1-out(p))})`});
  for(const{s,e,h}of H){const on=f>=s&&f<e;h.style.display=on?'grid':'none';const p=back((f-s-2)/8);h.firstChild.style.transform=`scale(${.8+.2*p})`;h.firstChild.style.opacity=clamp((f-s-1)/4)}
  const t=$('tap');t.style.display='none';for(const[s]of TAP)if(tapPos[s]&&f>=s-7&&f<s+6){const[x,y]=tapPos[s],z=f<s?1.5-.5*(f-s+7)/7:1+.5*(f-s)/6;t.style.cssText=`display:block;left:${x}px;top:${y}px;transform:scale(${f<s?z:.85*z});opacity:${f<s?1:1-(f-s)/6}`}
- D.querySelectorAll('.pin').forEach((p,i)=>{const z=back((f-525-i*7.5)/8);p.style.transform=f<585+9?`translateY(${-60*(1-z)}px) scale(${1.25*clamp(z)||0.001})`:''});
+ D.querySelectorAll('.pin').forEach((p,i)=>{const z=back((f-525-i*15)/8);p.style.transform=f<609?`translateY(${-60*(1-z)}px) scale(${1.25*clamp(z)||0.001})`:''});
+ if(f>=510&&f<610){const st=q('#place-strip'),k=clamp((f-541)/12),k2=clamp((f-556)/12),k3=clamp((f-571)/12),e=x=>x*x*(3-2*x);st.scrollLeft=246*(e(k)+e(k2)+e(k3))}
+ if(f>=600)[...D.querySelectorAll('.list')].slice(-4).forEach((g,i)=>{const z=back((f-601-i*15)/9);g.style.opacity=clamp((f-601-i*15)/3);g.style.transform=`translateY(${-90*(1-z)}px)`});
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
 };
 await document.fonts.ready;await Promise.all(['700 100px Gabarito','500 60px Figtree','600 30px Figtree'].map(x=>document.fonts.load(x)));window.ready=true;
