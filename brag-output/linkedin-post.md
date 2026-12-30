@@ -17,7 +17,7 @@ The idea came from a reel for an app called SaveToList. I wanted a version that 
 
 Two honest limits: Instagram often blocks link reading, so there you paste the caption or a screenshot. And your saves stay in one browser for now, with no sync.
 
-The code is public. Link in the first comment.
+Magpie will be live soon for anyone to use. Until then, the code is public: link in the first comment.
 
 What's the oldest thing in your saved folder that you still haven't gone back to?
 
