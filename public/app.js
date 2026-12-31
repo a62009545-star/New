@@ -1,6 +1,7 @@
 import { LISTS, SCHEMA, SYSTEM, basicSort, buildPrompt, findUrl, normalize } from './shared.js';
 import { ICONS, art } from './art.js';
 import { SAMPLES } from './samples.js';
+import * as cloud from './sync.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,19 +20,27 @@ const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).s
 function toItem(raw, extra = {}) {
   return {
     ...normalize(raw), id: /^i[a-z0-9]{4,40}$/.test(raw.id) ? raw.id : newId(),
-    url: findUrl(raw.url), savedAt: +raw.savedAt || Date.now(), sample: raw.sample === true,
+    url: findUrl(raw.url), savedAt: +raw.savedAt || Date.now(), updatedAt: +raw.updatedAt || +raw.savedAt || Date.now(), sample: raw.sample === true,
     image: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw.image || '') ? raw.image : '',
     note: String(raw.note || '').slice(0, 2000), servings: Math.min(100, Math.max(0, +raw.servings || 0)),
     checked: Array.isArray(raw.checked) ? raw.checked.filter(Number.isInteger) : [], ...extra,
   };
 }
+/** Checks a whole collection, wherever it came from. `gone` remembers what was deleted and when. */
+function tidy(d) {
+  const gone = {};
+  for (const [id, t] of Object.entries(d?.gone || {})) if (/^i[a-z0-9]{4,40}$/.test(id) && +t > 0) gone[id] = +t;
+  return { items: (Array.isArray(d?.items) ? d.items : []).filter((i) => i && typeof i === 'object').map((i) => toItem(i)), gone };
+}
+let gone = {};
 function load() {
-  try { const d = JSON.parse(read(KEY)); if (Array.isArray(d?.items)) return d.items.map((i) => toItem(i)); } catch { /* start fresh */ }
+  try { const d = JSON.parse(read(KEY)); if (Array.isArray(d?.items)) { const t = tidy(d); gone = t.gone; return t.items; } } catch { /* start fresh */ }
   return SAMPLES.map((s, i) => toItem(s, { sample: true, savedAt: Date.now() - i * 6e4 }));
 }
 let items = load();
-function store() {
-  if (!write(KEY, JSON.stringify({ items }))) toast('This browser is out of storage space, so the last change won’t survive a reload.');
+function store(local = true) {
+  if (local) syncSoon();
+  if (!write(KEY, JSON.stringify({ items, gone }))) toast('This browser is out of storage space, so the last change won’t survive a reload.');
 }
 
 /* ---------- Drawing ---------- */
@@ -59,7 +68,7 @@ function render() {
       <ul>${(all ? g.its : g.its.slice(0, 3)).map(row).join('')}</ul>${all ? '' : `<button class="link" data-more="${g.id}">Show all ${g.its.length}</button>`}</section>`;
   }).join('') : query ? `<div class="empty"><h2>No matches</h2><p>Nothing saved mentions “${esc(query)}”. Try an ingredient, a city or a list name.</p></div>`
     : '<div class="empty"><h2>Nothing saved yet</h2><p>Paste a link, a caption or a screenshot above. Your lists build themselves from there.</p></div>';
-  $('foot').innerHTML = `<p>Your saves stay in this browser. ${preview ? 'Clearing site data removes them.' : 'Back them up to move them or keep them safe.'}</p>${preview ? '' : '<button class="link" data-do="backup">Back up</button><label class="link" style="cursor:pointer;display:inline-flex;align-items:center">Restore a backup<input type="file" id="restore" accept="application/json,.json" class="sr"></label>'}`;
+  $('foot').innerHTML = `<p>${syncCode ? `Synced between your devices. ${esc(syncNote)}` : `Your saves stay in this browser. ${preview ? 'Clearing site data removes them.' : canSync ? 'Turn on sync to see them on your other devices.' : 'Back them up to move them or keep them safe.'}`}</p>${canSync || syncCode ? '<button class="link" data-do="sync">Sync devices</button>' : ''}${preview ? '' : '<button class="link" data-do="backup">Back up</button><label class="link" style="cursor:pointer;display:inline-flex;align-items:center">Restore a backup<input type="file" id="restore" accept="application/json,.json" class="sr"></label>'}`;
   renderMap();
 }
 
@@ -143,7 +152,7 @@ function openItem(id) {
   if (!$('detail').open) $('detail').showModal();
   $('detail').scrollTop = 0;
 }
-const change = (fn) => { const it = items.find((i) => i.id === openId); if (it) { fn(it); store(); } };
+const change = (fn) => { const it = items.find((i) => i.id === openId); if (it) { fn(it); it.updatedAt = Date.now(); store(); } };
 
 /* ---------- Saving something new ---------- */
 
@@ -270,10 +279,17 @@ function toast(msg, onUndo) {
   $('toast').className = 'on'; clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('toast').className = ''; }, 7000);
 }
+/** Puts saves back, marked newer than their deletion so other devices restore them too. */
+function bringBack(list) {
+  for (const i of list) if (gone[i.id]) { i.updatedAt = Math.max(Date.now(), gone[i.id] + 1); delete gone[i.id]; }
+  items.push(...list);
+}
 function remove(test, msg) {
-  const gone = items.filter(test);
-  items = items.filter((i) => !test(i)); store(); render(); fit();
-  toast(msg, () => { items.push(...gone); store(); render(); fit(); });
+  const out = items.filter(test);
+  items = items.filter((i) => !test(i));
+  for (const i of out) if (!i.sample) gone[i.id] = Date.now();
+  store(); render(); fit();
+  toast(msg, () => { bringBack(out); store(); render(); fit(); });
 }
 
 const actions = {
@@ -309,7 +325,7 @@ $('detail').addEventListener('change', (e) => {
   if (t.id === 'edit-note') change((it) => { it.note = t.value; });
   const y = $('detail').scrollTop; drawItem(); $('detail').scrollTop = y; render();
 });
-for (const id of ['detail', 'scan']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
+for (const id of ['detail', 'scan', 'sync']) $(id).addEventListener('click', (e) => { if (e.target === $(id)) $(id).close(); });
 $('scan').addEventListener('close', () => { scan?.abort.abort(); scan = null; fresh = ''; });
 $('search').addEventListener('input', (e) => { query = e.target.value.trim(); render(); });
 document.addEventListener('change', async (e) => {
@@ -317,10 +333,86 @@ document.addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await e.target.files[0].text());
     if (!Array.isArray(d?.items)) throw 0;
-    const have = new Set(items.map((i) => i.id)), add = d.items.filter((i) => i && typeof i === 'object').map((i) => toItem(i)).filter((i) => !have.has(i.id));
-    items.push(...add); store(); render(); fit(); toast(`Restored ${add.length} ${add.length === 1 ? 'save' : 'saves'}.`);
+    const have = new Set(items.map((i) => i.id)), add = tidy(d).items.filter((i) => !have.has(i.id));
+    bringBack(add); store(); render(); fit(); toast(`Restored ${add.length} ${add.length === 1 ? 'save' : 'saves'}.`);
   } catch { toast('That file isn’t a Magpie backup.'); }
 });
+
+/* ---------- Sync between devices ---------- */
+
+const SYNC = 'magpie.sync';
+let canSync = false, syncCode = '', syncNote = '', box = null, syncing = null, again = false, syncTimer;
+const mine = () => ({ items: items.filter((i) => !i.sample), gone });
+const SYNC_PROBLEMS = { too_large: 'There’s too much to sync. Delete a few saves with pictures.', slow_down: 'Syncing is paused for a while.', full: 'The server is full, so new changes aren’t syncing.' };
+
+function syncSoon() { if (syncCode) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); } }
+function syncNow() {
+  if (!syncCode) return Promise.resolve();
+  if (syncing) { again = true; return syncing; }
+  syncing = (async () => {
+    const code = syncCode;
+    try {
+      box ??= await cloud.openBox(code);
+      for (let tries = 0; tries < 5; tries++) {
+        const there = await cloud.pull(box, tidy);
+        if (syncCode !== code) return;
+        if (!there) { stopSync(); toast('Sync was turned off on another device. Your saves are still here.'); return; }
+        const next = cloud.merge(mine(), there.data);
+        if (!cloud.same(next, mine())) adopt(next);
+        if (cloud.same(next, there.data) || await cloud.push(box, next, there.version)) break;
+      }
+      note('Up to date.');
+    } catch (e) { note(SYNC_PROBLEMS[e?.code] || 'Can’t reach the server right now, so changes will sync later.'); }
+  })().finally(() => { syncing = null; if (again) { again = false; syncSoon(); } });
+  return syncing;
+}
+function adopt(next) {
+  items = [...next.items, ...items.filter((i) => i.sample)]; gone = next.gone;
+  store(false); render(); fit();
+}
+function note(text) { if (syncNote !== text) { syncNote = text; render(); if ($('sync').open) drawSync(); } }
+function stopSync() { syncCode = ''; box = null; syncNote = ''; clearTimeout(syncTimer); write(SYNC, ''); render(); }
+
+function drawSync(problem = '') {
+  $('sync').innerHTML = `<button class="close" data-do="close-sync" aria-label="Close">${X}</button><div class="body">` + (syncCode ? `
+    <h2>Sync is on</h2><p>On your other device, open Magpie, choose Sync devices and enter this code.</p>
+    <p class="code" id="code">${syncCode}</p>
+    <p>Treat it like a password: anyone who has it can see and change your saves. Keep a copy, because it can’t be recovered.</p>
+    <p class="facts" role="status">${esc(problem || syncNote)}</p>
+    <div class="row"><button class="quiet" data-do="stop-sync">Stop on this device</button><button class="go" data-do="copy-code">Copy code</button></div>
+    <button class="link danger" data-do="wipe-sync">Delete the synced copy</button>` : `
+    <h2>Sync devices</h2><p>See the same saves on your phone and computer. No account needed: you get a private code, and your saves are encrypted before they leave this browser.</p>
+    <div class="row"><button class="go" data-do="start-sync">Turn on sync</button></div>
+    <form id="join" class="edit"><label>Already have a code?<input class="field" id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-…"></label>
+    <p class="error" role="alert">${esc(problem)}</p><div class="row"><button class="quiet" type="submit">Use this code</button></div></form>`) + '</div>';
+}
+async function join(code, fresh) {
+  try {
+    const b = await cloud.openBox(code);
+    if (fresh) { if (!await cloud.push(b, mine(), 0)) throw 0; }
+    else if (!await cloud.pull(b, tidy)) return drawSync('No synced saves were found for that code. Check it for typos.');
+    box = b; syncCode = code; syncNote = '';
+    if (!write(SYNC, code)) toast('This browser won’t remember the code, so keep a copy.');
+    if (!fresh) items = items.filter((i) => !i.sample);
+    drawSync(); render(); await syncNow();
+  } catch (e) { drawSync(SYNC_PROBLEMS[e?.code] || 'Couldn’t reach the server. Check your connection and try again.'); }
+}
+Object.assign(actions, {
+  sync: () => { drawSync(); $('sync').showModal(); },
+  'close-sync': () => $('sync').close(),
+  'start-sync': () => join(cloud.newCode(), true),
+  'copy-code': async () => { try { await navigator.clipboard.writeText(syncCode); drawSync('Code copied.'); } catch { getSelection().selectAllChildren($('code')); drawSync('Copying was blocked. Select the code and copy it.'); } },
+  'stop-sync': () => { stopSync(); $('sync').close(); toast('Stopped syncing here. Your saves are still in this browser.'); },
+  'wipe-sync': async () => { try { await cloud.wipe(box ?? await cloud.openBox(syncCode)); stopSync(); $('sync').close(); toast('Synced copy deleted. Each device keeps its own saves.'); } catch { drawSync('Couldn’t reach the server, so nothing was deleted.'); } },
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'join') return;
+  e.preventDefault();
+  const code = cloud.readCode($('join-code').value);
+  if (code) join(code, false); else drawSync('A code has 32 letters and numbers. Check it and try again.');
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
 
 function route() {
   const v = location.hash === '#map' ? 'map' : 'lists';
@@ -339,4 +431,8 @@ if (shared) history.replaceState(null, '', location.pathname);
 // On claude.ai there is no server: the page asks Claude directly instead.
 preview = Boolean(window.claude?.use);
 if (preview) window.claude.use('sample').then((s) => { sample = s; }).catch(() => {});
+syncCode = preview ? '' : cloud.readCode(read(SYNC));
 route(); render(); fit();
+syncNow();
+// Encryption needs a secure page (https, or localhost while developing).
+if (!preview && window.crypto?.subtle) fetch('api/status').then((r) => r.json()).then((s) => { canSync = s.sync === true; render(); }).catch(() => {});

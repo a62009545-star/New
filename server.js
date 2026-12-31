@@ -6,6 +6,7 @@ import { basicSort, findUrl, normalize } from './public/shared.js';
 import { readImage, readPage } from './fetch-page.js';
 import { askClaude } from './ai.js';
 import { pinPlaces } from './geocode.js';
+import { openStore } from './sync-store.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -30,11 +31,21 @@ function limiter(perIp, perDay) {
   };
 }
 
-async function readJson(req, max = 6e6) {
-  if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new Problem(415, 'bad_request');
+async function readBody(req, type, max = 6e6) {
+  if ((req.headers['content-type'] || '').split(';')[0] !== type) throw new Problem(415, 'bad_request');
   const chunks = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > max) throw new Problem(413, 'too_large'); chunks.push(c); }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) || {}; } catch { throw new Problem(400, 'bad_request'); }
+  return Buffer.concat(chunks);
+}
+async function readJson(req) {
+  const body = await readBody(req, 'application/json');
+  try { return JSON.parse(body.toString('utf8')) || {}; } catch { throw new Problem(400, 'bad_request'); }
+}
+
+/** The visitor's address. TRUST_PROXY says how many proxies of ours stand in front. */
+export function clientIp(req, hops) {
+  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return (hops > 0 && chain[Math.max(0, chain.length - hops)]) || req.socket.remoteAddress;
 }
 
 export async function extract(body, deps, signal) {
@@ -68,8 +79,29 @@ export function createServer(env = process.env, overrides = {}) {
   const hasKey = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
   const deps = { readPage, readImage, pinPlaces, askClaude: hasKey ? askClaude : null, ...overrides };
   const allow = limiter(+env.HOURLY_LIMIT_PER_IP || 30, +env.DAILY_LIMIT || 300);
+  const store = env.SYNC === '0' ? null : openStore(env.DATA_DIR || path.join(PUBLIC, '../data'), (+env.SYNC_MAX_MB || 500) * 1e6);
+  const allowSync = limiter(1500, Infinity), allowNew = limiter(20, 5000);
 
-  return http.createServer(async (req, res) => {
+  async function sync(req, res, id, ip, json) {
+    if (!store) throw new Problem(404, 'not_found');
+    if (!allowSync(ip)) throw new Problem(429, 'slow_down');
+    if (req.method === 'GET') {
+      const box = store.get(id);
+      if (!box) throw new Problem(404, 'not_found');
+      res.writeHead(200, { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-version': box.version });
+      return res.end(box.body);
+    }
+    if (req.method === 'DELETE') return json(store.remove(id) ? 200 : 404, {});
+    if (req.method !== 'PUT') throw new Problem(405, 'bad_request');
+    const version = Number(req.headers['x-version']);
+    if (!Number.isSafeInteger(version) || version < 0) throw new Problem(400, 'bad_request');
+    if (!version && !allowNew(ip)) throw new Problem(429, 'slow_down');
+    const now = store.put(id, await readBody(req, 'application/octet-stream', 8e6), version);
+    if (now < 0) throw new Problem(507, 'full');
+    return now ? json(200, { version: now }) : json(409, { error: 'conflict' });
+  }
+
+  const server = http.createServer(async (req, res) => {
     const send = (status, body, type) => {
       res.writeHead(status, { ...HEADERS, 'content-type': `${type}; charset=utf-8`, 'cache-control': type === 'application/json' ? 'no-store' : 'no-cache' });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -77,11 +109,13 @@ export function createServer(env = process.env, overrides = {}) {
     const json = (status, body) => send(status, JSON.stringify(body), 'application/json');
     try {
       const { pathname } = new URL(req.url, 'http://x');
-      if (pathname === '/api/status') return json(200, { ai: Boolean(deps.askClaude) });
+      if (pathname === '/api/status') return json(200, { ai: Boolean(deps.askClaude), sync: Boolean(store) });
+      const ip = clientIp(req, +env.TRUST_PROXY || 0);
+      const box = pathname.match(/^\/api\/sync\/([0-9a-f]{64})$/);
+      if (box) return await sync(req, res, box[1], ip, json);
       if (pathname === '/api/extract') {
         if (req.method !== 'POST') throw new Problem(405, 'bad_request');
         const body = await readJson(req);
-        const ip = (env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
         if (!allow(ip)) throw new Problem(429, 'slow_down');
         const gone = new AbortController();
         res.on('close', () => { if (!res.writableEnded) gone.abort(); });
@@ -102,11 +136,15 @@ export function createServer(env = process.env, overrides = {}) {
       json(500, { error: 'server' });
     }
   });
+  server.on('close', () => store?.close());
+  return server;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 3000, host = process.env.HOST || '127.0.0.1';
-  createServer().listen(port, host, () => {
+  const server = createServer();
+  for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { server.close(); server.closeIdleConnections(); setTimeout(() => process.exit(), 5000).unref(); });
+  server.listen(port, host, () => {
     console.log(`Magpie is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) console.log('No ANTHROPIC_API_KEY set: using basic sorting instead of AI.');
   });

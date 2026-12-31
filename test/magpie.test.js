@@ -5,7 +5,9 @@ import { basicSort, findUrl, normalize, parseIngredient } from '../public/shared
 import { isPublicAddress, parsePage, readPage, safeGet } from '../fetch-page.js';
 import { askClaude } from '../ai.js';
 import { pinPlaces } from '../geocode.js';
-import { createServer } from '../server.js';
+import { clientIp, createServer } from '../server.js';
+import { merge, newCode, openBox, readCode, seal, unseal } from '../public/sync.js';
+import { openStore } from '../sync-store.js';
 
 const listen = async (t, server) => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => { server.closeAllConnections(); server.close(); }); return `http://127.0.0.1:${server.address().port}`; };
 const post = (base, body) => fetch(`${base}/api/extract`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -76,7 +78,7 @@ test('Claude request and refusals', async () => {
 test('the server', async (t) => {
   t.mock.method(console, 'error', () => {});
   let ai = async () => answer;
-  const base = await listen(t, createServer({ HOURLY_LIMIT_PER_IP: '5' }, { readPage: async () => null, readImage: async () => null, pinPlaces: async (p) => p, askClaude: (...a) => ai(...a) }));
+  const base = await listen(t, createServer({ HOURLY_LIMIT_PER_IP: '5', DATA_DIR: ':memory:' }, { readPage: async () => null, readImage: async () => null, pinPlaces: async (p) => p, askClaude: (...a) => ai(...a) }));
   const ok = await (await post(base, { text: 'lovely hotel' })).json();
   assert.equal(ok.ai, true); assert.equal(ok.card.places[0].city, 'Paris');
   assert.equal((await (await post(base, { url: 'https://instagram.com/p/x' })).json()).status, 'need_text');
@@ -88,4 +90,48 @@ test('the server', async (t) => {
   assert.equal((await post(base, { text: 'x' })).status, 429);
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json', '/.env', '/nope']) assert.equal((await fetch(base + p)).status, 404, p);
   assert.equal((await fetch(base)).status, 200);
+});
+
+test('sync codes and encryption', async () => {
+  const code = newCode();
+  assert.equal(readCode(code.toLowerCase().replaceAll('-', ' ')), code);
+  assert.equal(readCode('short'), '');
+  const box = await openBox(code), sealed = await seal(box, { items: ['secret noodles'] });
+  assert.ok(!Buffer.from(sealed).toString('latin1').includes('secret'));
+  assert.deepEqual(await unseal(box, sealed), { items: ['secret noodles'] });
+  await assert.rejects(unseal(await openBox(newCode()), sealed));
+});
+
+test('merging edits, deletes and restores', () => {
+  const it = (id, updatedAt, title = '') => ({ id, updatedAt, title });
+  const both = (a, b) => { const x = merge(a, b), y = merge(b, a); assert.deepEqual(x.items.map((i) => i.id + i.title).sort(), y.items.map((i) => i.id + i.title).sort()); return x.items; };
+  assert.equal(both({ items: [it('a', 1, 'old')], gone: {} }, { items: [it('a', 2, 'new'), it('b', 1)], gone: {} }).length, 2);
+  assert.equal(both({ items: [it('a', 1, 'old')], gone: {} }, { items: [it('a', 2, 'new')], gone: {} })[0].title, 'new');
+  assert.equal(both({ items: [it('a', 1)], gone: {} }, { items: [], gone: { a: 5 } }).length, 0);
+  assert.equal(both({ items: [it('a', 6)], gone: {} }, { items: [], gone: { a: 5 } }).length, 1);
+});
+
+test('sync storage: versions, conflicts, size and deletion', async (t) => {
+  const base = await listen(t, createServer({ DATA_DIR: ':memory:' }));
+  const url = `${base}/api/sync/${'a'.repeat(64)}`;
+  const put = (body, v) => fetch(url, { method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'x-version': v }, body });
+  assert.equal((await fetch(url)).status, 404);
+  assert.equal((await (await put('one', '0')).json()).version, 1);
+  assert.equal((await put('two', '0')).status, 409);
+  assert.equal((await put('two', '1')).status, 200);
+  assert.equal((await put('three', '1')).status, 409);
+  const got = await fetch(url);
+  assert.equal(got.headers.get('x-version'), '2'); assert.equal(await got.text(), 'two');
+  assert.equal((await put('x', 'nope')).status, 400);
+  assert.equal((await put(new Uint8Array(8.1e6), '2')).status, 413);
+  assert.equal((await fetch(url, { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(url)).status, 404);
+  assert.equal((await fetch(`${base}/api/sync/short`)).status, 404);
+  const small = openStore(':memory:', 10);
+  assert.equal(small.put('a', Buffer.from('12345678'), 0), 1); assert.equal(small.put('b', Buffer.from('12345678'), 0), -1);
+});
+
+test('visitor address behind proxies', () => {
+  const req = { headers: { 'x-forwarded-for': 'fake, 1.1.1.1, 2.2.2.2' }, socket: { remoteAddress: '9.9.9.9' } };
+  assert.equal(clientIp(req, 0), '9.9.9.9'); assert.equal(clientIp(req, 1), '2.2.2.2'); assert.equal(clientIp(req, 2), '1.1.1.1');
 });

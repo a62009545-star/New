@@ -3,3 +3,4 @@ node_modules/
 brag-output/work/frames/
 brag-output/work/*.wav
 brag-output/work/*.png
+data/

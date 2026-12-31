@@ -15,7 +15,7 @@ Paste a caption, a link or a screenshot, and it:
 
 The idea came from a reel for an app called SaveToList. I wanted a version that runs in a browser, so I built one with Claude, with its own name, look and code.
 
-Two honest limits: Instagram often blocks link reading, so there you paste the caption or a screenshot. And your saves stay in one browser for now, with no sync.
+One honest limit: Instagram often blocks link reading, so there you paste the caption or a screenshot. And there's no account to create: a private code syncs your saves between devices, encrypted.
 
 Magpie will be live soon for anyone to use. Until then, the code is public: link in the first comment.
 

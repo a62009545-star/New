@@ -4,7 +4,7 @@
   "private": true,
   "description": "Save anything you see. AI files it into lists and pins places on a map.",
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test test/*.test.js"
