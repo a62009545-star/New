@@ -31,7 +31,29 @@ Open http://localhost:3000. For AI, put an `ANTHROPIC_API_KEY` in `.env`. Withou
 | `public/sync.js` | Sync codes, encryption and merging edits from several devices |
 | `public/app.js` | The interface |
 
-## Put it online
+## Put it on Railway
+
+Check Railway's pricing page for a plan that includes a volume. Railway finds the `Dockerfile` by itself.
+
+1. In Railway, choose **New Project**, then **Deploy from GitHub repo**, and pick this repository.
+2. Open the service's **Variables** and add:
+
+   | Name | Value |
+   |---|---|
+   | `ANTHROPIC_API_KEY` | your key |
+   | `CLIENT_IP_HEADER` | `x-real-ip` |
+   | `DAILY_LIMIT` | `100` (AI saves a day, for everyone together) |
+
+3. Attach a **Volume** to the service with the mount path `/data`. Without one the site runs with sync turned off, so nobody's saves are lost on a deploy.
+4. In **Settings**, set the healthcheck path to `/api/status`, keep it at one replica, and leave serverless sleeping off.
+5. In **Settings → Networking**, choose **Generate Domain**.
+6. Open `https://<your-domain>/api/status`. It should say `{"ai":true,"sync":true}`.
+
+Leave `PORT` alone, since Railway sets it. There is no `railway.json` because Railway stops reading those files on 1 January 2027.
+
+If separate visitors seem to share one limit, `x-real-ip` isn't carrying their address: remove `CLIENT_IP_HEADER` and set `TRUST_PROXY` instead.
+
+## Put it on another host
 
 The `Dockerfile` runs on any host that takes containers:
 

@@ -5,7 +5,7 @@ import { basicSort, findUrl, normalize, parseIngredient } from '../public/shared
 import { isPublicAddress, parsePage, readPage, safeGet } from '../fetch-page.js';
 import { askClaude } from '../ai.js';
 import { pinPlaces } from '../geocode.js';
-import { clientIp, createServer } from '../server.js';
+import { clientIp, createServer, dataDir } from '../server.js';
 import { merge, newCode, openBox, readCode, seal, unseal } from '../public/sync.js';
 import { openStore } from '../sync-store.js';
 
@@ -134,4 +134,12 @@ test('sync storage: versions, conflicts, size and deletion', async (t) => {
 test('visitor address behind proxies', () => {
   const req = { headers: { 'x-forwarded-for': 'fake, 1.1.1.1, 2.2.2.2' }, socket: { remoteAddress: '9.9.9.9' } };
   assert.equal(clientIp(req, 0), '9.9.9.9'); assert.equal(clientIp(req, 1), '2.2.2.2'); assert.equal(clientIp(req, 2), '1.1.1.1');
+  assert.equal(clientIp({ ...req, headers: { 'x-real-ip': '3.3.3.3' } }, 0, 'X-Real-IP'), '3.3.3.3');
+  assert.equal(clientIp(req, 0, 'x-real-ip'), '9.9.9.9');
+});
+
+test('sync needs a real disk on Railway', () => {
+  assert.equal(dataDir({ RAILWAY_PROJECT_ID: 'x', DATA_DIR: '/data' }), '');
+  assert.equal(dataDir({ RAILWAY_PROJECT_ID: 'x', RAILWAY_VOLUME_MOUNT_PATH: '/data' }), '/data');
+  assert.equal(dataDir({ SYNC: '0', DATA_DIR: '/data' }), ''); assert.equal(dataDir({ DATA_DIR: '/d' }), '/d');
 });

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { chownSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { basicSort, findUrl, normalize } from './public/shared.js';
@@ -42,8 +43,14 @@ async function readJson(req) {
   try { return JSON.parse(body.toString('utf8')) || {}; } catch { throw new Problem(400, 'bad_request'); }
 }
 
-/** The visitor's address. TRUST_PROXY says how many proxies of ours stand in front. */
-export function clientIp(req, hops) {
+/**
+ * The visitor's address, used for the limits. Some hosts put it in a header of
+ * their own (CLIENT_IP_HEADER); otherwise TRUST_PROXY says how many proxies of
+ * ours stand in front.
+ */
+export function clientIp(req, hops, header) {
+  const given = header && req.headers[header.toLowerCase()];
+  if (given) return String(given).trim();
   const chain = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
   return (hops > 0 && chain[Math.max(0, chain.length - hops)]) || req.socket.remoteAddress;
 }
@@ -75,11 +82,33 @@ export async function extract(body, deps, signal) {
   return { status: 'ok', ai, card, cover };
 }
 
+/** Where synced saves are kept, or '' when sync is off. */
+export function dataDir(env) {
+  if (env.SYNC === '0') return '';
+  // On Railway, anything written outside an attached volume is lost on the next deploy.
+  if (env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_PROJECT_ID) return env.RAILWAY_VOLUME_MOUNT_PATH || '';
+  return env.DATA_DIR || path.join(PUBLIC, '../data');
+}
+
+/** Started as root with RUN_AS set: hand the data folder to that user, then become it. */
+function dropRoot(env) {
+  const id = +env.RUN_AS;
+  if (!id || process.getuid?.() !== 0) return;
+  const dir = dataDir(env);
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    chownSync(dir, id, id);
+    for (const f of readdirSync(dir)) if (f.startsWith('magpie.db')) chownSync(path.join(dir, f), id, id);
+  }
+  process.setgroups([id]); process.setgid(id); process.setuid(id);
+}
+
 export function createServer(env = process.env, overrides = {}) {
   const hasKey = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
   const deps = { readPage, readImage, pinPlaces, askClaude: hasKey ? askClaude : null, ...overrides };
   const allow = limiter(+env.HOURLY_LIMIT_PER_IP || 30, +env.DAILY_LIMIT || 300);
-  const store = env.SYNC === '0' ? null : openStore(env.DATA_DIR || path.join(PUBLIC, '../data'), (+env.SYNC_MAX_MB || 500) * 1e6);
+  const dir = dataDir(env);
+  const store = dir ? openStore(dir, (+env.SYNC_MAX_MB || 500) * 1e6) : null;
   const allowSync = limiter(1500, Infinity), allowNew = limiter(20, 5000);
 
   async function sync(req, res, id, ip, json) {
@@ -110,7 +139,7 @@ export function createServer(env = process.env, overrides = {}) {
     try {
       const { pathname } = new URL(req.url, 'http://x');
       if (pathname === '/api/status') return json(200, { ai: Boolean(deps.askClaude), sync: Boolean(store) });
-      const ip = clientIp(req, +env.TRUST_PROXY || 0);
+      const ip = clientIp(req, +env.TRUST_PROXY || 0, env.CLIENT_IP_HEADER);
       const box = pathname.match(/^\/api\/sync\/([0-9a-f]{64})$/);
       if (box) return await sync(req, res, box[1], ip, json);
       if (pathname === '/api/extract') {
@@ -142,10 +171,12 @@ export function createServer(env = process.env, overrides = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = +process.env.PORT || 3000, host = process.env.HOST || '127.0.0.1';
+  dropRoot(process.env);
   const server = createServer();
   for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { server.close(); server.closeIdleConnections(); setTimeout(() => process.exit(), 5000).unref(); });
   server.listen(port, host, () => {
     console.log(`Magpie is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) console.log('No ANTHROPIC_API_KEY set: using basic sorting instead of AI.');
+    if (!dataDir(process.env)) console.log(process.env.SYNC === '0' ? 'Sync is off (SYNC=0).' : 'Sync is off: attach a volume to this service to turn it on.');
   });
 }

@@ -5,8 +5,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY *.js ./
 COPY public ./public
-RUN mkdir /data && chown node:node /data
-VOLUME /data
-USER node
+# Starts as root only to take ownership of the data disk, which hosts mount as
+# root. The server then switches to this unprivileged user (node, 1000).
+ENV RUN_AS=1000
 EXPOSE 3000
 CMD ["node", "server.js"]
